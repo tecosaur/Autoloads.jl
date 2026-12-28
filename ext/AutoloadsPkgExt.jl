@@ -96,9 +96,6 @@ end
 # `pkg>` commands after which the active environments may provide different names, or a failed load succeed.
 const REFRESHING_COMMANDS = ["add", "rm", "up", "develop", "free", "pin", "resolve", "instantiate", "build", "precompile"]
 
-const COMMAND_SPEC_FIELDS = (:canonical_name, :short_name, :api, :should_splat, :argument_spec,
-                             :option_specs, :completions, :description, :help)
-
 # Not parametric, so that wrapping every command compiles once.
 struct RefreshingApi <: Function
     api::Function
@@ -119,7 +116,7 @@ Idempotent; warns and changes nothing if Pkg's layout is unexpected.
 """
 function wrappkgcommands!()
     specs = if isdefined(REPLMode, :SPECS) && isdefined(REPLMode, :CommandSpec) get(REPLMode.SPECS, "package", nothing) end
-    if !(specs isa Dict{String, REPLMode.CommandSpec}) || fieldnames(REPLMode.CommandSpec) != COMMAND_SPEC_FIELDS ||
+    if !(specs isa Dict{String, REPLMode.CommandSpec}) || !hasfield(REPLMode.CommandSpec, :api) ||
        !all(name -> haskey(specs, name), REFRESHING_COMMANDS)
         @warn "Autoloads cannot refresh after `pkg>` commands: this Pkg's REPLMode.SPECS/CommandSpec layout is not recognised" version = Pkg.pkgversion(Pkg)
         return
@@ -140,7 +137,8 @@ function wrappkgcommands!()
         api = RefreshingApi(if original === up
                                 (args...; kwargs...) -> original.api(args...; workspace = withautoloads(), kwargs...)
                             else original.api end)
-        wrapped = REPLMode.CommandSpec((if f === :api api else getfield(original, f) end for f in COMMAND_SPEC_FIELDS)...)
+        wrapped = REPLMode.CommandSpec((if f === :api api else getfield(original, f) end
+                                        for f in fieldnames(REPLMode.CommandSpec))...)
         for (name, spec) in specs
             spec === original && (specs[name] = wrapped)
         end
